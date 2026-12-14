@@ -103,13 +103,13 @@ bun run typecheck
 bun run build
 ```
 
-Tes integrasi logout yang memakai MySQL dilewati secara default. Jalankan secara eksplisit dengan konfigurasi `DATABASE_*` yang mengarah ke database khusus testing:
+Tes integrasi yang memakai MySQL dilewati secara default. Jalankan secara eksplisit dengan konfigurasi `DATABASE_*` yang mengarah ke database khusus testing:
 
 ```bash
-RUN_DATABASE_INTEGRATION_TESTS=true bun test tests/logout.integration.test.ts
+RUN_DATABASE_INTEGRATION_TESTS=true bun test tests
 ```
 
-Tes tersebut membuat akun sementara dengan email unik dan menghapus user serta session-nya setelah selesai.
+Tes integrasi membuat akun sementara dengan email unik, membersihkan data yang cocok sebelum skenario, lalu menghapus user dan session setelah selesai.
 
 ## Struktur Utama
 
@@ -127,7 +127,8 @@ src/
     users-service.ts  # Logika registrasi, login, session, logout, dan hashing
 tests/
   app.test.ts         # Test health check, registrasi, login, current user, dan logout
-  logout.integration.test.ts # Integrasi logout dengan MySQL
+  users.integration.test.ts # Integrasi registrasi dan login dengan MySQL
+  logout.integration.test.ts # Integrasi current user dan logout dengan MySQL
 drizzle.config.ts     # Konfigurasi Drizzle Kit
 ```
 
