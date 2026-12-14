@@ -1,0 +1,74 @@
+import { Elysia, t } from "elysia";
+import {
+  EmailAlreadyRegisteredError,
+  normalizeEmail,
+  registerUser,
+  type RegisterUserInput,
+} from "../services/users-service";
+
+type RegisterUser = (input: RegisterUserInput) => Promise<void>;
+
+const registrationBody = t.Object({
+  name: t.String({ minLength: 1, maxLength: 255 }),
+  email: t.String({ minLength: 1, maxLength: 255 }),
+  password: t.String({ minLength: 1 }),
+});
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+$/.test(email.trim());
+}
+
+function passwordExceedsBcryptLimit(password: string): boolean {
+  return Buffer.byteLength(password, "utf8") > 72;
+}
+
+export function createUsersRoute(register: RegisterUser = registerUser) {
+  return new Elysia({ prefix: "/api" })
+    .onError(({ code, set }) => {
+      if (code === "VALIDATION" || code === "PARSE") {
+        set.status = 400;
+        return { error: "Request tidak valid" };
+      }
+    })
+    .post(
+      "/users",
+      async ({ body, set }) => {
+        const input = {
+          name: body.name.trim(),
+          email: normalizeEmail(body.email),
+          password: body.password,
+        };
+
+        if (!input.name || !isValidEmail(input.email)) {
+          set.status = 400;
+          return { error: "Request tidak valid" };
+        }
+
+        if (passwordExceedsBcryptLimit(body.password)) {
+          set.status = 400;
+          return { error: "Password terlalu panjang" };
+        }
+
+        try {
+          await register(input);
+          set.status = 201;
+          return { data: "OK" };
+        } catch (error) {
+          if (error instanceof EmailAlreadyRegisteredError) {
+            set.status = 409;
+            return { error: "Email sudah terdaftar" };
+          }
+
+          console.error(
+            "User registration failed:",
+            error instanceof Error ? error.name : "Unknown error",
+          );
+          set.status = 500;
+          return { error: "Terjadi kesalahan internal" };
+        }
+      },
+      { body: registrationBody },
+    );
+}
+
+export const usersRoute = createUsersRoute();
