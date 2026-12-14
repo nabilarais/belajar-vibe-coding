@@ -20,8 +20,10 @@ test("GET /health returns a successful server status", async () => {
 test("POST /api/users returns the success response", async () => {
   let receivedEmail = "";
   const route = new Elysia().use(
-    createUsersRoute(async (input) => {
-      receivedEmail = input.email;
+    createUsersRoute({
+      register: async (input) => {
+        receivedEmail = input.email;
+      },
     }),
   );
 
@@ -44,8 +46,10 @@ test("POST /api/users returns the success response", async () => {
 
 test("POST /api/users rejects duplicate email with the specified response", async () => {
   const route = new Elysia().use(
-    createUsersRoute(async () => {
-      throw new EmailAlreadyRegisteredError();
+    createUsersRoute({
+      register: async () => {
+        throw new EmailAlreadyRegisteredError();
+      },
     }),
   );
 
@@ -66,7 +70,7 @@ test("POST /api/users rejects duplicate email with the specified response", asyn
 });
 
 test("POST /api/users rejects malformed request bodies", async () => {
-  const route = new Elysia().use(createUsersRoute(async () => {}));
+  const route = new Elysia().use(createUsersRoute());
 
   const response = await route.handle(
     new Request("http://localhost/api/users", {
@@ -81,7 +85,7 @@ test("POST /api/users rejects malformed request bodies", async () => {
 });
 
 test("POST /api/users rejects malformed JSON", async () => {
-  const route = new Elysia().use(createUsersRoute(async () => {}));
+  const route = new Elysia().use(createUsersRoute());
 
   const response = await route.handle(
     new Request("http://localhost/api/users", {
@@ -96,7 +100,7 @@ test("POST /api/users rejects malformed JSON", async () => {
 });
 
 test("POST /api/users rejects passwords longer than bcrypt's input limit", async () => {
-  const route = new Elysia().use(createUsersRoute(async () => {}));
+  const route = new Elysia().use(createUsersRoute());
 
   const response = await route.handle(
     new Request("http://localhost/api/users", {
@@ -116,8 +120,10 @@ test("POST /api/users rejects passwords longer than bcrypt's input limit", async
 
 test("POST /api/users returns a generic error for unexpected failures", async () => {
   const route = new Elysia().use(
-    createUsersRoute(async () => {
-      throw new Error("database details");
+    createUsersRoute({
+      register: async () => {
+        throw new Error("database details");
+      },
     }),
   );
 
@@ -151,13 +157,12 @@ test("POST /api/users/login returns a UUID token and normalized email", async ()
   let receivedEmail = "";
   const token = "6a8495f5-26a5-4db4-b09e-1fe723df2871";
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async (input) => {
+    createUsersRoute({
+      login: async (input) => {
         receivedEmail = input.email;
         return token;
       },
-    ),
+    }),
   );
 
   const response = await route.handle(
@@ -178,8 +183,10 @@ test("POST /api/users/login returns a UUID token and normalized email", async ()
 
 test("unknown email and wrong password use the same unauthorized response", async () => {
   const route = new Elysia().use(
-    createUsersRoute(async () => {}, async () => {
-      throw new InvalidCredentialsError();
+    createUsersRoute({
+      login: async () => {
+        throw new InvalidCredentialsError();
+      },
     }),
   );
 
@@ -201,7 +208,7 @@ test("unknown email and wrong password use the same unauthorized response", asyn
 });
 
 test("POST /api/users/login rejects invalid input", async () => {
-  const route = new Elysia().use(createUsersRoute(async () => {}));
+  const route = new Elysia().use(createUsersRoute());
 
   const response = await route.handle(
     new Request("http://localhost/api/users/login", {
@@ -216,7 +223,7 @@ test("POST /api/users/login rejects invalid input", async () => {
 });
 
 test("POST /api/users/login rejects invalid email addresses", async () => {
-  const route = new Elysia().use(createUsersRoute(async () => {}));
+  const route = new Elysia().use(createUsersRoute());
 
   const response = await route.handle(
     new Request("http://localhost/api/users/login", {
@@ -235,8 +242,10 @@ test("POST /api/users/login rejects invalid email addresses", async () => {
 
 test("POST /api/users/login returns a generic error for unexpected failures", async () => {
   const route = new Elysia().use(
-    createUsersRoute(async () => {}, async () => {
-      throw new Error("database details");
+    createUsersRoute({
+      login: async () => {
+        throw new Error("database details");
+      },
     }),
   );
 
@@ -261,14 +270,12 @@ test("email normalization is consistent for login lookups", () => {
   expect(normalizeEmail("  Aabil@localhost  ")).toBe("aabil@localhost");
 });
 
-test("POST /api/users/current returns only the public current user profile", async () => {
+test("POST /api/users/current accepts lowercase bearer and returns only the public profile", async () => {
   let receivedToken = "";
   const createdAt = new Date("2026-12-14T09:00:00.000Z");
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async (token) => {
+    createUsersRoute({
+      findCurrentUser: async (token) => {
         receivedToken = token;
         return {
           id: 1,
@@ -277,13 +284,13 @@ test("POST /api/users/current returns only the public current user profile", asy
           created_at: createdAt,
         };
       },
-    ),
+    }),
   );
 
   const response = await route.handle(
     new Request("http://localhost/api/users/current", {
       method: "POST",
-      headers: { authorization: "Bearer raw-uuid-token" },
+      headers: { authorization: "bearer raw-uuid-token" },
     }),
   );
 
@@ -301,11 +308,7 @@ test("POST /api/users/current returns only the public current user profile", asy
 
 test("POST /api/users/current rejects missing and malformed bearer tokens", async () => {
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => null,
-    ),
+    createUsersRoute({ findCurrentUser: async () => null }),
   );
   const authorizationValues = [
     null,
@@ -335,11 +338,7 @@ test("POST /api/users/current rejects missing and malformed bearer tokens", asyn
 
 test("POST /api/users/current returns 401 when a token has no session", async () => {
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => null,
-    ),
+    createUsersRoute({ findCurrentUser: async () => null }),
   );
 
   const response = await route.handle(
@@ -355,13 +354,11 @@ test("POST /api/users/current returns 401 when a token has no session", async ()
 
 test("POST /api/users/current returns 500 for unexpected service errors", async () => {
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => {
+    createUsersRoute({
+      findCurrentUser: async () => {
         throw new Error("database details");
       },
-    ),
+    }),
   );
 
   const response = await route.handle(
@@ -380,15 +377,12 @@ test("POST /api/users/current returns 500 for unexpected service errors", async 
 test("POST /api/users/logout deletes the session for the bearer token", async () => {
   let receivedToken = "";
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => null,
-      async (token) => {
+    createUsersRoute({
+      logout: async (token) => {
         receivedToken = token;
         return true;
       },
-    ),
+    }),
   );
 
   const response = await route.handle(
@@ -406,15 +400,12 @@ test("POST /api/users/logout deletes the session for the bearer token", async ()
 test("POST /api/users/logout rejects missing and malformed bearer tokens", async () => {
   let logoutCalls = 0;
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => null,
-      async () => {
+    createUsersRoute({
+      logout: async () => {
         logoutCalls += 1;
         return true;
       },
-    ),
+    }),
   );
   const authorizationValues = [
     null,
@@ -446,12 +437,7 @@ test("POST /api/users/logout rejects missing and malformed bearer tokens", async
 
 test("POST /api/users/logout returns 401 when the token has no session", async () => {
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => null,
-      async () => false,
-    ),
+    createUsersRoute({ logout: async () => false }),
   );
 
   const response = await route.handle(
@@ -467,14 +453,11 @@ test("POST /api/users/logout returns 401 when the token has no session", async (
 
 test("POST /api/users/logout returns 500 for unexpected service errors", async () => {
   const route = new Elysia().use(
-    createUsersRoute(
-      async () => {},
-      async () => "unused-login-token",
-      async () => null,
-      async () => {
+    createUsersRoute({
+      logout: async () => {
         throw new Error("database details");
       },
-    ),
+    }),
   );
 
   const response = await route.handle(

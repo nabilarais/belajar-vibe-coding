@@ -17,6 +17,13 @@ type LoginUser = (input: LoginUserInput) => Promise<string>;
 type FindCurrentUser = (token: string) => Promise<CurrentUserProfile | null>;
 type LogoutUser = (token: string) => Promise<boolean>;
 
+interface UsersRouteOptions {
+  register?: RegisterUser;
+  login?: LoginUser;
+  findCurrentUser?: FindCurrentUser;
+  logout?: LogoutUser;
+}
+
 const registrationBody = t.Object({
   name: t.String({ minLength: 1, maxLength: 255 }),
   email: t.String({ minLength: 1, maxLength: 255 }),
@@ -41,12 +48,43 @@ function getBearerToken(authorization: string | null): string | null {
   return match?.[1] ?? null;
 }
 
-export function createUsersRoute(
-  register: RegisterUser = registerUser,
-  login: LoginUser = loginUser,
-  findCurrentUser: FindCurrentUser = findCurrentUserByToken,
-  logout: LogoutUser = logoutUser,
-) {
+async function handleAuthenticatedRequest<T>(
+  request: Request,
+  setStatus: (status: number) => void,
+  action: (token: string) => Promise<T | null>,
+  errorContext: string,
+): Promise<{ data: T } | { error: string }> {
+  const token = getBearerToken(request.headers.get("authorization"));
+  if (!token) {
+    setStatus(401);
+    return { error: "Unauthorized" };
+  }
+
+  try {
+    const data = await action(token);
+    if (data === null) {
+      setStatus(401);
+      return { error: "Unauthorized" };
+    }
+
+    setStatus(200);
+    return { data };
+  } catch (error) {
+    console.error(
+      errorContext,
+      error instanceof Error ? error.name : "Unknown error",
+    );
+    setStatus(500);
+    return { error: "Terjadi kesalahan internal" };
+  }
+}
+
+export function createUsersRoute({
+  register = registerUser,
+  login = loginUser,
+  findCurrentUser = findCurrentUserByToken,
+  logout = logoutUser,
+}: UsersRouteOptions = {}) {
   return new Elysia({ prefix: "/api" })
     .onError(({ code, set }) => {
       if (code === "VALIDATION" || code === "PARSE") {
@@ -92,56 +130,26 @@ export function createUsersRoute(
       },
       { body: loginBody },
     )
-    .post("/users/current", async ({ request, set }) => {
-      const token = getBearerToken(request.headers.get("authorization"));
-      if (!token) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-
-      try {
-        const user = await findCurrentUser(token);
-        if (!user) {
-          set.status = 401;
-          return { error: "Unauthorized" };
-        }
-
-        set.status = 200;
-        return { data: user };
-      } catch (error) {
-        console.error(
-          "Current user lookup failed:",
-          error instanceof Error ? error.name : "Unknown error",
-        );
-        set.status = 500;
-        return { error: "Terjadi kesalahan internal" };
-      }
-    })
-    .post("/users/logout", async ({ request, set }) => {
-      const token = getBearerToken(request.headers.get("authorization"));
-      if (!token) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-
-      try {
-        const loggedOut = await logout(token);
-        if (!loggedOut) {
-          set.status = 401;
-          return { error: "Unauthorized" };
-        }
-
-        set.status = 200;
-        return { data: "OK" };
-      } catch (error) {
-        console.error(
-          "User logout failed:",
-          error instanceof Error ? error.name : "Unknown error",
-        );
-        set.status = 500;
-        return { error: "Terjadi kesalahan internal" };
-      }
-    })
+    .post("/users/current", ({ request, set }) =>
+      handleAuthenticatedRequest(
+        request,
+        (status) => {
+          set.status = status;
+        },
+        findCurrentUser,
+        "Current user lookup failed:",
+      ),
+    )
+    .post("/users/logout", ({ request, set }) =>
+      handleAuthenticatedRequest(
+        request,
+        (status) => {
+          set.status = status;
+        },
+        async (token) => ((await logout(token)) ? "OK" : null),
+        "User logout failed:",
+      ),
+    )
     .post(
       "/users",
       async ({ body, set }) => {
