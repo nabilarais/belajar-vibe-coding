@@ -8,13 +8,29 @@ import { sessions, users } from "../src/db/schema";
 const databaseTest =
   process.env.RUN_DATABASE_INTEGRATION_TESTS === "true" ? test : test.skip;
 
+async function removeTestUser(email: string): Promise<void> {
+  const db = getDatabase();
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+  if (!user) {
+    return;
+  }
+
+  await db.delete(sessions).where(eq(sessions.userId, user.id));
+  await db.delete(users).where(eq(users.id, user.id));
+}
+
 databaseTest(
   "login, logout, and preserve other sessions for the same user",
   async () => {
     const email = `logout-integration-${randomUUID()}@localhost`;
-    let userCreated = false;
 
     try {
+      await removeTestUser(email);
+
       const registration = await app.handle(
         new Request("http://localhost/api/users", {
           method: "POST",
@@ -26,7 +42,6 @@ databaseTest(
           }),
         }),
       );
-      userCreated = registration.status === 201;
       expect(registration.status).toBe(201);
 
       const login = async () => {
@@ -91,18 +106,7 @@ databaseTest(
       expect(remainingSessions).toEqual([{ userId: user.id }]);
     } finally {
       try {
-        if (userCreated) {
-          const db = getDatabase();
-          const [user] = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(eq(users.email, email))
-            .limit(1);
-          if (user) {
-            await db.delete(sessions).where(eq(sessions.userId, user.id));
-            await db.delete(users).where(eq(users.id, user.id));
-          }
-        }
+        await removeTestUser(email);
       } finally {
         await closeDatabase();
       }
