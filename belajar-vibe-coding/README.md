@@ -118,7 +118,7 @@ src/
   services/
     users-service.ts  # Logika registrasi, login, session, logout, dan hashing
 tests/
-  app.test.ts         # Test health check dan registrasi
+  app.test.ts         # Test health check, registrasi, login, current user, dan logout
 drizzle.config.ts     # Konfigurasi Drizzle Kit
 ```
 
