@@ -1,5 +1,6 @@
 import {
   int,
+  index,
   mysqlTable,
   timestamp,
   uniqueIndex,
@@ -16,4 +17,20 @@ export const users = mysqlTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [uniqueIndex("users_email_unique").on(table.email)],
+);
+
+export const sessions = mysqlTable(
+  "sessions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    token: varchar("token", { length: 255 }).notNull(),
+    userId: int("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("sessions_token_unique").on(table.token),
+    index("sessions_user_id_idx").on(table.userId),
+  ],
 );

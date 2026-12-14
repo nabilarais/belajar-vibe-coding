@@ -6,6 +6,8 @@ import { createUsersRoute } from "../src/routes/users-route";
 import {
   EmailAlreadyRegisteredError,
   hashPassword,
+  InvalidCredentialsError,
+  normalizeEmail,
 } from "../src/services/users-service";
 
 test("GET /health returns a successful server status", async () => {
@@ -143,4 +145,118 @@ test("password hashing stores a bcrypt hash, not the original password", async (
 
   expect(passwordHash).not.toBe(password);
   expect(await compare(password, passwordHash)).toBe(true);
+});
+
+test("POST /api/users/login returns a UUID token and normalized email", async () => {
+  let receivedEmail = "";
+  const token = "6a8495f5-26a5-4db4-b09e-1fe723df2871";
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async (input) => {
+        receivedEmail = input.email;
+        return token;
+      },
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "Aabil@localhost",
+        password: "rahasia",
+      }),
+    }),
+  );
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data: token });
+  expect(receivedEmail).toBe("aabil@localhost");
+});
+
+test("unknown email and wrong password use the same unauthorized response", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(async () => {}, async () => {
+      throw new InvalidCredentialsError();
+    }),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "aabil@localhost",
+        password: "wrong-password",
+      }),
+    }),
+  );
+
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({
+    error: "Email atau password salah",
+  });
+});
+
+test("POST /api/users/login rejects invalid input", async () => {
+  const route = new Elysia().use(createUsersRoute(async () => {}));
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email", password: "" }),
+    }),
+  );
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "Request tidak valid" });
+});
+
+test("POST /api/users/login rejects invalid email addresses", async () => {
+  const route = new Elysia().use(createUsersRoute(async () => {}));
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "not-an-email",
+        password: "rahasia",
+      }),
+    }),
+  );
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "Request tidak valid" });
+});
+
+test("POST /api/users/login returns a generic error for unexpected failures", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(async () => {}, async () => {
+      throw new Error("database details");
+    }),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "aabil@localhost",
+        password: "rahasia",
+      }),
+    }),
+  );
+
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({
+    error: "Terjadi kesalahan internal",
+  });
+});
+
+test("email normalization is consistent for login lookups", () => {
+  expect(normalizeEmail("  Aabil@localhost  ")).toBe("aabil@localhost");
 });
