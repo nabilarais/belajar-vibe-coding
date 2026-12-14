@@ -23,6 +23,7 @@ export interface CurrentUserProfile {
 }
 
 export class EmailAlreadyRegisteredError extends Error {
+  // Memberi route penanda khusus untuk email yang sudah digunakan.
   constructor() {
     super("Email sudah terdaftar");
     this.name = "EmailAlreadyRegisteredError";
@@ -30,24 +31,29 @@ export class EmailAlreadyRegisteredError extends Error {
 }
 
 export class InvalidCredentialsError extends Error {
+  // Menyamakan error untuk email yang tidak ditemukan dan password yang salah.
   constructor() {
     super("Email atau password salah");
     this.name = "InvalidCredentialsError";
   }
 }
 
+// Menormalkan email agar proses registrasi dan login menggunakan format yang sama.
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+// Menghasilkan digest SHA-256 untuk penyimpanan dan pencarian token session.
 function hashSessionToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+// Membuat hash bcrypt untuk menyimpan password tanpa menyimpan teks aslinya.
 export async function hashPassword(password: string): Promise<string> {
   return hash(password, 12);
 }
 
+// Memeriksa apakah error database berasal dari pelanggaran unique key.
 function isDuplicateEntryError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
     return false;
@@ -60,6 +66,7 @@ function isDuplicateEntryError(error: unknown): boolean {
   return "cause" in error && isDuplicateEntryError(error.cause);
 }
 
+// Mendaftarkan user baru setelah menormalisasi email dan meng-hash password.
 export async function registerUser(input: RegisterUserInput): Promise<void> {
   const name = input.name.trim();
   const email = normalizeEmail(input.email);
@@ -92,6 +99,7 @@ export async function registerUser(input: RegisterUserInput): Promise<void> {
   }
 }
 
+// Memverifikasi kredensial, membuat token login, dan menyimpan session-nya.
 export async function loginUser(input: LoginUserInput): Promise<string> {
   const email = normalizeEmail(input.email);
   const db = getDatabase();
@@ -113,6 +121,7 @@ export async function loginUser(input: LoginUserInput): Promise<string> {
   return token;
 }
 
+// Mengambil profil publik user berdasarkan token login mentah.
 export async function findCurrentUserByToken(
   token: string,
 ): Promise<CurrentUserProfile | null> {
@@ -132,6 +141,7 @@ export async function findCurrentUserByToken(
   return user ?? null;
 }
 
+// Menghapus session yang cocok dengan token login dan melaporkan hasilnya.
 export async function logoutUser(token: string): Promise<boolean> {
   const tokenHash = hashSessionToken(token);
   const [result] = await getDatabase()
