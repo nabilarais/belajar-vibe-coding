@@ -1,10 +1,16 @@
+import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { hash } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
 import { getDatabase } from "../db";
-import { users } from "../db/schema";
+import { sessions, users } from "../db/schema";
 
 export interface RegisterUserInput {
   name: string;
+  email: string;
+  password: string;
+}
+
+export interface LoginUserInput {
   email: string;
   password: string;
 }
@@ -13,6 +19,13 @@ export class EmailAlreadyRegisteredError extends Error {
   constructor() {
     super("Email sudah terdaftar");
     this.name = "EmailAlreadyRegisteredError";
+  }
+}
+
+export class InvalidCredentialsError extends Error {
+  constructor() {
+    super("Email atau password salah");
+    this.name = "InvalidCredentialsError";
   }
 }
 
@@ -66,4 +79,25 @@ export async function registerUser(input: RegisterUserInput): Promise<void> {
 
     throw error;
   }
+}
+
+export async function loginUser(input: LoginUserInput): Promise<string> {
+  const email = normalizeEmail(input.email);
+  const db = getDatabase();
+  const [user] = await db
+    .select({ id: users.id, password: users.password })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+
+  if (!user || !(await compare(input.password, user.password))) {
+    throw new InvalidCredentialsError();
+  }
+
+  const token = randomUUID();
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+
+  await db.insert(sessions).values({ token: tokenHash, userId: user.id });
+
+  return token;
 }

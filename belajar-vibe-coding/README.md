@@ -58,6 +58,21 @@ Endpoint `POST /api/users` mendaftarkan user dan menyimpan password sebagai hash
 
 Registrasi berhasil mengembalikan HTTP `201` dengan body `{ "data": "OK" }`. Email yang sudah terdaftar mengembalikan HTTP `409` dengan body `{ "error": "Email sudah terdaftar" }`. Password dan hash tidak disertakan dalam respons.
 
+## Login User
+
+Endpoint `POST /api/users/login` menerima email dan password. Jika kredensial valid, server membuat session dan mengembalikan token UUID:
+
+```json
+{
+  "email": "aabil@localhost",
+  "password": "rahasia"
+}
+```
+
+Login berhasil mengembalikan HTTP `200` dengan body `{ "data": "<uuid-token>" }`. Token mentah hanya dikembalikan kepada client; tabel `sessions` menyimpan SHA-256 token, `user_id`, dan waktu pembuatan. Email yang tidak ditemukan maupun password yang salah menghasilkan HTTP `401` dengan body `{ "error": "Email atau password salah" }`.
+
+Setelah menambahkan schema session, buat dan terapkan migrasi menggunakan `bun run db:generate` dan `bun run db:migrate`.
+
 ## Pemeriksaan
 
 ```bash
@@ -75,14 +90,14 @@ src/
   index.ts            # Entry point server
   db/
     index.ts          # Koneksi Drizzle/MySQL
-    schema.ts         # Schema Drizzle, termasuk users
+    schema.ts         # Schema Drizzle users dan sessions
   routes/
     users-route.ts    # Endpoint dan validasi registrasi
   services/
-    users-service.ts  # Logika pendaftaran dan hashing password
+    users-service.ts  # Logika registrasi, login, dan hashing password
 tests/
   app.test.ts         # Test health check dan registrasi
 drizzle.config.ts     # Konfigurasi Drizzle Kit
 ```
 
-Login, autentikasi, verifikasi email, dan pengelolaan profil belum termasuk.
+Logout, expiry/rotasi session, middleware autentikasi, verifikasi email, dan pengelolaan profil belum termasuk.

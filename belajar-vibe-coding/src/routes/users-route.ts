@@ -1,15 +1,24 @@
 import { Elysia, t } from "elysia";
 import {
   EmailAlreadyRegisteredError,
+  InvalidCredentialsError,
+  loginUser,
   normalizeEmail,
   registerUser,
+  type LoginUserInput,
   type RegisterUserInput,
 } from "../services/users-service";
 
 type RegisterUser = (input: RegisterUserInput) => Promise<void>;
+type LoginUser = (input: LoginUserInput) => Promise<string>;
 
 const registrationBody = t.Object({
   name: t.String({ minLength: 1, maxLength: 255 }),
+  email: t.String({ minLength: 1, maxLength: 255 }),
+  password: t.String({ minLength: 1 }),
+});
+
+const loginBody = t.Object({
   email: t.String({ minLength: 1, maxLength: 255 }),
   password: t.String({ minLength: 1 }),
 });
@@ -22,7 +31,10 @@ function passwordExceedsBcryptLimit(password: string): boolean {
   return Buffer.byteLength(password, "utf8") > 72;
 }
 
-export function createUsersRoute(register: RegisterUser = registerUser) {
+export function createUsersRoute(
+  register: RegisterUser = registerUser,
+  login: LoginUser = loginUser,
+) {
   return new Elysia({ prefix: "/api" })
     .onError(({ code, set }) => {
       if (code === "VALIDATION" || code === "PARSE") {
@@ -30,6 +42,44 @@ export function createUsersRoute(register: RegisterUser = registerUser) {
         return { error: "Request tidak valid" };
       }
     })
+    .post(
+      "/users/login",
+      async ({ body, set }) => {
+        const input = {
+          email: normalizeEmail(body.email),
+          password: body.password,
+        };
+
+        if (!isValidEmail(input.email)) {
+          set.status = 400;
+          return { error: "Request tidak valid" };
+        }
+
+        if (passwordExceedsBcryptLimit(input.password)) {
+          set.status = 400;
+          return { error: "Password terlalu panjang" };
+        }
+
+        try {
+          const token = await login(input);
+          set.status = 200;
+          return { data: token };
+        } catch (error) {
+          if (error instanceof InvalidCredentialsError) {
+            set.status = 401;
+            return { error: "Email atau password salah" };
+          }
+
+          console.error(
+            "User login failed:",
+            error instanceof Error ? error.name : "Unknown error",
+          );
+          set.status = 500;
+          return { error: "Terjadi kesalahan internal" };
+        }
+      },
+      { body: loginBody },
+    )
     .post(
       "/users",
       async ({ body, set }) => {
