@@ -35,9 +35,7 @@ bun run start
 
 ## Database dan Migrasi
 
-Konfigurasi Drizzle berada di `drizzle.config.ts`, sedangkan schema awal disiapkan di `src/db/schema.ts`. Belum ada tabel domain karena kebutuhan fitur belum ditentukan.
-
-Setelah menambahkan tabel ke schema, buat dan terapkan migrasi:
+Konfigurasi Drizzle berada di `drizzle.config.ts`, sedangkan schema tabel berada di `src/db/schema.ts`. Setelah mengubah schema, buat dan terapkan migrasi:
 
 ```bash
 bun run db:generate
@@ -45,6 +43,20 @@ bun run db:migrate
 ```
 
 Migrasi tersimpan di folder `drizzle/`. Perintah migrasi memerlukan database MySQL yang tersedia dan environment variables yang valid.
+
+## Registrasi User
+
+Endpoint `POST /api/users` mendaftarkan user dan menyimpan password sebagai hash bcrypt. Pastikan migrasi sudah diterapkan dan server berjalan, lalu kirim:
+
+```json
+{
+  "name": "Abil",
+  "email": "aabil@localhost",
+  "password": "rahasia"
+}
+```
+
+Registrasi berhasil mengembalikan HTTP `201` dengan body `{ "data": "OK" }`. Email yang sudah terdaftar mengembalikan HTTP `409` dengan body `{ "error": "Email sudah terdaftar" }`. Password dan hash tidak disertakan dalam respons.
 
 ## Pemeriksaan
 
@@ -63,10 +75,14 @@ src/
   index.ts            # Entry point server
   db/
     index.ts          # Koneksi Drizzle/MySQL
-    schema.ts         # Schema Drizzle
+    schema.ts         # Schema Drizzle, termasuk users
+  routes/
+    users-route.ts    # Endpoint dan validasi registrasi
+  services/
+    users-service.ts  # Logika pendaftaran dan hashing password
 tests/
-  app.test.ts         # Test route dasar
+  app.test.ts         # Test health check dan registrasi
 drizzle.config.ts     # Konfigurasi Drizzle Kit
 ```
 
-Fitur bisnis, autentikasi, dan schema domain belum termasuk dalam starter ini.
+Login, autentikasi, verifikasi email, dan pengelolaan profil belum termasuk.

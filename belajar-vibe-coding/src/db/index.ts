@@ -13,7 +13,7 @@ function createDatabase() {
 
 let database: ReturnType<typeof createDatabase> | undefined;
 
-function getDatabase() {
+export function getDatabase() {
   database ??= createDatabase();
   return database.client;
 }
