@@ -15,6 +15,13 @@ export interface LoginUserInput {
   password: string;
 }
 
+export interface CurrentUserProfile {
+  id: number;
+  name: string;
+  email: string;
+  created_at: Date;
+}
+
 export class EmailAlreadyRegisteredError extends Error {
   constructor() {
     super("Email sudah terdaftar");
@@ -31,6 +38,10 @@ export class InvalidCredentialsError extends Error {
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -95,9 +106,28 @@ export async function loginUser(input: LoginUserInput): Promise<string> {
   }
 
   const token = randomUUID();
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const tokenHash = hashSessionToken(token);
 
   await db.insert(sessions).values({ token: tokenHash, userId: user.id });
 
   return token;
+}
+
+export async function findCurrentUserByToken(
+  token: string,
+): Promise<CurrentUserProfile | null> {
+  const tokenHash = hashSessionToken(token);
+  const [user] = await getDatabase()
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      created_at: users.createdAt,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(eq(sessions.token, tokenHash))
+    .limit(1);
+
+  return user ?? null;
 }

@@ -260,3 +260,119 @@ test("POST /api/users/login returns a generic error for unexpected failures", as
 test("email normalization is consistent for login lookups", () => {
   expect(normalizeEmail("  Aabil@localhost  ")).toBe("aabil@localhost");
 });
+
+test("POST /api/users/current returns only the public current user profile", async () => {
+  let receivedToken = "";
+  const createdAt = new Date("2026-12-14T09:00:00.000Z");
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async (token) => {
+        receivedToken = token;
+        return {
+          id: 1,
+          name: "Abil",
+          email: "aabil@localhost",
+          created_at: createdAt,
+        };
+      },
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/current", {
+      method: "POST",
+      headers: { authorization: "Bearer raw-uuid-token" },
+    }),
+  );
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    data: {
+      id: 1,
+      name: "Abil",
+      email: "aabil@localhost",
+      created_at: "2026-12-14T09:00:00.000Z",
+    },
+  });
+  expect(receivedToken).toBe("raw-uuid-token");
+});
+
+test("POST /api/users/current rejects missing and malformed bearer tokens", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => null,
+    ),
+  );
+  const authorizationValues = [
+    null,
+    "",
+    "Basic raw-uuid-token",
+    "Bearer ",
+    "Bearer token extra",
+  ];
+
+  for (const authorization of authorizationValues) {
+    const headers = new Headers();
+    if (authorization !== null) {
+      headers.set("authorization", authorization);
+    }
+
+    const response = await route.handle(
+      new Request("http://localhost/api/users/current", {
+        method: "POST",
+        headers,
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
+  }
+});
+
+test("POST /api/users/current returns 401 when a token has no session", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => null,
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/current", {
+      method: "POST",
+      headers: { authorization: "Bearer unknown-token" },
+    }),
+  );
+
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ error: "Unauthorized" });
+});
+
+test("POST /api/users/current returns 500 for unexpected service errors", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => {
+        throw new Error("database details");
+      },
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/current", {
+      method: "POST",
+      headers: { authorization: "Bearer raw-uuid-token" },
+    }),
+  );
+
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({
+    error: "Terjadi kesalahan internal",
+  });
+});
