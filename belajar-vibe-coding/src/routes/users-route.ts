@@ -1,16 +1,19 @@
 import { Elysia, t } from "elysia";
 import {
   EmailAlreadyRegisteredError,
+  findCurrentUserByToken,
   InvalidCredentialsError,
   loginUser,
   normalizeEmail,
   registerUser,
+  type CurrentUserProfile,
   type LoginUserInput,
   type RegisterUserInput,
 } from "../services/users-service";
 
 type RegisterUser = (input: RegisterUserInput) => Promise<void>;
 type LoginUser = (input: LoginUserInput) => Promise<string>;
+type FindCurrentUser = (token: string) => Promise<CurrentUserProfile | null>;
 
 const registrationBody = t.Object({
   name: t.String({ minLength: 1, maxLength: 255 }),
@@ -31,9 +34,15 @@ function passwordExceedsBcryptLimit(password: string): boolean {
   return Buffer.byteLength(password, "utf8") > 72;
 }
 
+function getBearerToken(authorization: string | null): string | null {
+  const match = authorization?.match(/^Bearer\s+(\S+)$/i);
+  return match?.[1] ?? null;
+}
+
 export function createUsersRoute(
   register: RegisterUser = registerUser,
   login: LoginUser = loginUser,
+  findCurrentUser: FindCurrentUser = findCurrentUserByToken,
 ) {
   return new Elysia({ prefix: "/api" })
     .onError(({ code, set }) => {
@@ -80,6 +89,31 @@ export function createUsersRoute(
       },
       { body: loginBody },
     )
+    .post("/users/current", async ({ request, set }) => {
+      const token = getBearerToken(request.headers.get("authorization"));
+      if (!token) {
+        set.status = 401;
+        return { error: "Unauthorized" };
+      }
+
+      try {
+        const user = await findCurrentUser(token);
+        if (!user) {
+          set.status = 401;
+          return { error: "Unauthorized" };
+        }
+
+        set.status = 200;
+        return { data: user };
+      } catch (error) {
+        console.error(
+          "Current user lookup failed:",
+          error instanceof Error ? error.name : "Unknown error",
+        );
+        set.status = 500;
+        return { error: "Terjadi kesalahan internal" };
+      }
+    })
     .post(
       "/users",
       async ({ body, set }) => {

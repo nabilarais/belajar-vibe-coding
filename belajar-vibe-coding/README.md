@@ -73,6 +73,17 @@ Login berhasil mengembalikan HTTP `200` dengan body `{ "data": "<uuid-token>" }`
 
 Setelah menambahkan schema session, buat dan terapkan migrasi menggunakan `bun run db:generate` dan `bun run db:migrate`.
 
+## User yang Sedang Login
+
+Endpoint `POST /api/users/current` memerlukan UUID mentah dari respons login pada header `Authorization`. Server menghitung SHA-256 token tersebut untuk mencari session dan mengembalikan hanya profil publik user:
+
+```bash
+curl -X POST http://localhost:3000/api/users/current \
+  -H "Authorization: Bearer <uuid-token>"
+```
+
+Token tanpa session yang cocok mengembalikan HTTP `401` dengan body `{ "error": "Unauthorized" }`. Password, hash token, dan detail session tidak disertakan dalam respons.
+
 ## Pemeriksaan
 
 ```bash
@@ -92,9 +103,9 @@ src/
     index.ts          # Koneksi Drizzle/MySQL
     schema.ts         # Schema Drizzle users dan sessions
   routes/
-    users-route.ts    # Endpoint dan validasi registrasi
+    users-route.ts    # Endpoint registrasi, login, dan current user
   services/
-    users-service.ts  # Logika registrasi, login, dan hashing password
+    users-service.ts  # Logika registrasi, login, session, dan hashing password
 tests/
   app.test.ts         # Test health check dan registrasi
 drizzle.config.ts     # Konfigurasi Drizzle Kit
