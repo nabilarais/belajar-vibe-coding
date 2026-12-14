@@ -4,6 +4,7 @@ import {
   findCurrentUserByToken,
   InvalidCredentialsError,
   loginUser,
+  logoutUser,
   normalizeEmail,
   registerUser,
   type CurrentUserProfile,
@@ -14,6 +15,7 @@ import {
 type RegisterUser = (input: RegisterUserInput) => Promise<void>;
 type LoginUser = (input: LoginUserInput) => Promise<string>;
 type FindCurrentUser = (token: string) => Promise<CurrentUserProfile | null>;
+type LogoutUser = (token: string) => Promise<boolean>;
 
 const registrationBody = t.Object({
   name: t.String({ minLength: 1, maxLength: 255 }),
@@ -43,6 +45,7 @@ export function createUsersRoute(
   register: RegisterUser = registerUser,
   login: LoginUser = loginUser,
   findCurrentUser: FindCurrentUser = findCurrentUserByToken,
+  logout: LogoutUser = logoutUser,
 ) {
   return new Elysia({ prefix: "/api" })
     .onError(({ code, set }) => {
@@ -108,6 +111,31 @@ export function createUsersRoute(
       } catch (error) {
         console.error(
           "Current user lookup failed:",
+          error instanceof Error ? error.name : "Unknown error",
+        );
+        set.status = 500;
+        return { error: "Terjadi kesalahan internal" };
+      }
+    })
+    .post("/users/logout", async ({ request, set }) => {
+      const token = getBearerToken(request.headers.get("authorization"));
+      if (!token) {
+        set.status = 401;
+        return { error: "Unauthorized" };
+      }
+
+      try {
+        const loggedOut = await logout(token);
+        if (!loggedOut) {
+          set.status = 401;
+          return { error: "Unauthorized" };
+        }
+
+        set.status = 200;
+        return { data: "OK" };
+      } catch (error) {
+        console.error(
+          "User logout failed:",
           error instanceof Error ? error.name : "Unknown error",
         );
         set.status = 500;

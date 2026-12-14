@@ -84,6 +84,17 @@ curl -X POST http://localhost:3000/api/users/current \
 
 Token tanpa session yang cocok mengembalikan HTTP `401` dengan body `{ "error": "Unauthorized" }`. Password, hash token, dan detail session tidak disertakan dalam respons.
 
+## Logout User
+
+Endpoint `POST /api/users/logout` mencabut session untuk token UUID mentah dari respons login:
+
+```bash
+curl -X POST http://localhost:3000/api/users/logout \
+  -H "Authorization: Bearer <uuid-token>"
+```
+
+Logout berhasil mengembalikan HTTP `200` dengan body `{ "data": "OK" }` dan menghapus hanya session dengan token tersebut. Header yang hilang/tidak valid, token yang tidak dikenal, atau token yang sudah dicabut mengembalikan HTTP `401` dengan body `{ "error": "Unauthorized" }`. Session lain milik user yang sama tetap aktif.
+
 ## Pemeriksaan
 
 ```bash
@@ -103,9 +114,9 @@ src/
     index.ts          # Koneksi Drizzle/MySQL
     schema.ts         # Schema Drizzle users dan sessions
   routes/
-    users-route.ts    # Endpoint registrasi, login, dan current user
+    users-route.ts    # Endpoint registrasi, login, current user, dan logout
   services/
-    users-service.ts  # Logika registrasi, login, session, dan hashing password
+    users-service.ts  # Logika registrasi, login, session, logout, dan hashing
 tests/
   app.test.ts         # Test health check dan registrasi
 drizzle.config.ts     # Konfigurasi Drizzle Kit

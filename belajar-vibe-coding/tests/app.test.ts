@@ -376,3 +376,116 @@ test("POST /api/users/current returns 500 for unexpected service errors", async 
     error: "Terjadi kesalahan internal",
   });
 });
+
+test("POST /api/users/logout deletes the session for the bearer token", async () => {
+  let receivedToken = "";
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => null,
+      async (token) => {
+        receivedToken = token;
+        return true;
+      },
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/logout", {
+      method: "POST",
+      headers: { authorization: "Bearer raw-uuid-token" },
+    }),
+  );
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data: "OK" });
+  expect(receivedToken).toBe("raw-uuid-token");
+});
+
+test("POST /api/users/logout rejects missing and malformed bearer tokens", async () => {
+  let logoutCalls = 0;
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => null,
+      async () => {
+        logoutCalls += 1;
+        return true;
+      },
+    ),
+  );
+  const authorizationValues = [
+    null,
+    "",
+    "Basic raw-uuid-token",
+    "Bearer ",
+    "Bearer token extra",
+  ];
+
+  for (const authorization of authorizationValues) {
+    const headers = new Headers();
+    if (authorization !== null) {
+      headers.set("authorization", authorization);
+    }
+
+    const response = await route.handle(
+      new Request("http://localhost/api/users/logout", {
+        method: "POST",
+        headers,
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
+  }
+
+  expect(logoutCalls).toBe(0);
+});
+
+test("POST /api/users/logout returns 401 when the token has no session", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => null,
+      async () => false,
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/logout", {
+      method: "POST",
+      headers: { authorization: "Bearer unknown-token" },
+    }),
+  );
+
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ error: "Unauthorized" });
+});
+
+test("POST /api/users/logout returns 500 for unexpected service errors", async () => {
+  const route = new Elysia().use(
+    createUsersRoute(
+      async () => {},
+      async () => "unused-login-token",
+      async () => null,
+      async () => {
+        throw new Error("database details");
+      },
+    ),
+  );
+
+  const response = await route.handle(
+    new Request("http://localhost/api/users/logout", {
+      method: "POST",
+      headers: { authorization: "Bearer raw-uuid-token" },
+    }),
+  );
+
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({
+    error: "Terjadi kesalahan internal",
+  });
+});
