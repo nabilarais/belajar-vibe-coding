@@ -131,3 +131,12 @@ export async function findCurrentUserByToken(
 
   return user ?? null;
 }
+
+export async function logoutUser(token: string): Promise<boolean> {
+  const tokenHash = hashSessionToken(token);
+  const [result] = await getDatabase()
+    .delete(sessions)
+    .where(eq(sessions.token, tokenHash));
+
+  return result.affectedRows === 1;
+}
