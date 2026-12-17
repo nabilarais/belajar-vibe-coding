@@ -95,6 +95,14 @@ curl -X POST http://localhost:3000/api/users/logout \
 
 Logout berhasil mengembalikan HTTP `200` dengan body `{ "data": "OK" }` dan menghapus hanya session dengan token tersebut. Header yang hilang/tidak valid, token yang tidak dikenal, atau token yang sudah dicabut mengembalikan HTTP `401` dengan body `{ "error": "Unauthorized" }`. Session lain milik user yang sama tetap aktif.
 
+## Dokumentasi API (Swagger)
+
+Setelah aplikasi berjalan, buka Swagger UI di [http://localhost:3000/swagger](http://localhost:3000/swagger). Spesifikasi OpenAPI JSON tersedia di [http://localhost:3000/swagger/json](http://localhost:3000/swagger/json).
+
+Pilih **Authorize** dan masukkan UUID token mentah dari respons login untuk mencoba endpoint `/api/users/current` dan `/api/users/logout`. UI akan mengirimnya sebagai Bearer token. Halaman dokumentasi dapat dibuka tanpa login, tetapi endpoint yang dilindungi tetap memerlukan token valid.
+
+Dokumentasi dibuat dari schema dan metadata route Elysia. Saat kontrak API berubah, perbarui schema, status response, deskripsi, dan contoh pada route terkait.
+
 ## Pemeriksaan
 
 ```bash
@@ -115,7 +123,7 @@ Tes integrasi membuat akun sementara dengan email unik, membersihkan data yang c
 
 ```text
 src/
-  app.ts              # Definisi route ElysiaJS
+  app.ts              # Komposisi aplikasi dan konfigurasi Swagger/OpenAPI
   config.ts           # Konfigurasi runtime dan validasi environment
   index.ts            # Entry point server
   db/
@@ -126,7 +134,7 @@ src/
   services/
     users-service.ts  # Logika registrasi, login, session, logout, dan hashing
 tests/
-  app.test.ts         # Test health check, registrasi, login, current user, dan logout
+  app.test.ts         # Test API dan dokumentasi Swagger/OpenAPI
   users.integration.test.ts # Integrasi registrasi dan login dengan MySQL
   logout.integration.test.ts # Integrasi current user dan logout dengan MySQL
 drizzle.config.ts     # Konfigurasi Drizzle Kit
