@@ -9,6 +9,7 @@ Backend API untuk registrasi, login, melihat profil user yang sedang login, dan 
 | Bun | Runtime JavaScript/TypeScript, package manager, dan test runner |
 | TypeScript | Bahasa dan pemeriksaan tipe |
 | Elysia | Framework HTTP API |
+| `@elysia/openapi` | OpenAPI dan antarmuka Swagger UI |
 | Drizzle ORM | Query dan pemetaan schema MySQL |
 | Drizzle Kit | Pembuatan dan penerapan migrasi |
 | mysql2 | Driver koneksi MySQL |
@@ -18,13 +19,13 @@ Versi dependency yang digunakan tercantum di `package.json`.
 
 ## Arsitektur dan Struktur Folder
 
-`src/app.ts` menyusun aplikasi dan endpoint health check. `src/index.ts` menjalankan server. Route HTTP berada di `src/routes/`, sedangkan aturan bisnis dan akses data berada di `src/services/`.
+`src/app.ts` menyusun aplikasi, mengatur Swagger/OpenAPI, dan mendefinisikan endpoint health check. `src/index.ts` menjalankan server. Route HTTP berada di `src/routes/`, sedangkan aturan bisnis dan akses data berada di `src/services/`.
 
 Ikuti pola nama file `<resource>-route.ts` untuk route dan `<resource>-service.ts` untuk service, misalnya `users-route.ts` dan `users-service.ts`.
 
 ```text
 src/
-  app.ts
+  app.ts              # Komposisi aplikasi dan konfigurasi Swagger/OpenAPI
   config.ts
   index.ts
   db/
@@ -35,7 +36,7 @@ src/
   services/
     users-service.ts
 tests/
-  app.test.ts
+  app.test.ts         # Test API dan dokumentasi Swagger/OpenAPI
   users.integration.test.ts
   logout.integration.test.ts
 drizzle/
@@ -194,6 +195,14 @@ curl -X POST http://localhost:3000/api/users/logout \
 ```
 
 Sukses: HTTP `200`, `{ "data": "OK" }`. Hanya session yang sesuai dengan token tersebut yang dihapus. Token yang tidak valid, tidak ditemukan, atau sudah logout menghasilkan HTTP `401`, `{ "error": "Unauthorized" }`. Kegagalan internal menghasilkan HTTP `500` dengan `{ "error": "Terjadi kesalahan internal" }`. Logout satu token tidak mencabut session lain milik user yang sama.
+
+## Dokumentasi API (Swagger)
+
+Setelah aplikasi berjalan, buka Swagger UI di [http://localhost:3000/swagger](http://localhost:3000/swagger). Spesifikasi OpenAPI JSON tersedia di [http://localhost:3000/swagger/json](http://localhost:3000/swagger/json).
+
+Pilih **Authorize** dan masukkan UUID token mentah dari respons login untuk mencoba endpoint `/api/users/current` dan `/api/users/logout`. UI akan mengirimnya sebagai Bearer token. Halaman dokumentasi dapat dibuka tanpa login, tetapi endpoint yang dilindungi tetap memerlukan token valid.
+
+Dokumentasi dibuat dari schema dan metadata route Elysia. Saat kontrak API berubah, perbarui schema, status response, deskripsi, dan contoh pada route terkait.
 
 ## Test dan Pemeriksaan
 

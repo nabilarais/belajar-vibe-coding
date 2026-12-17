@@ -47,6 +47,62 @@ test("GET /health/database reports database failures", async () => {
   });
 });
 
+test("GET /swagger serves the Swagger UI", async () => {
+  const response = await app.handle(new Request("http://localhost/swagger"));
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toContain("text/html");
+  expect(await response.text()).toContain("swagger");
+});
+
+test("GET /swagger/json documents all API routes and authentication", async () => {
+  const response = await app.handle(
+    new Request("http://localhost/swagger/json"),
+  );
+  const document = await response.json();
+
+  expect(response.status).toBe(200);
+  expect(document.info).toEqual(
+    expect.objectContaining({
+      title: "Belajar Vibe Coding API",
+      version: "1.0.0",
+    }),
+  );
+  expect(document.paths).toHaveProperty("/health");
+  expect(document.paths).toHaveProperty("/health/database");
+  expect(document.paths).toHaveProperty("/api/users");
+  expect(document.paths).toHaveProperty("/api/users/login");
+  expect(document.paths).toHaveProperty("/api/users/current");
+  expect(document.paths).toHaveProperty("/api/users/logout");
+  expect(document.paths["/health"].get.tags).toEqual(["Health"]);
+  expect(document.paths["/health/database"].get.responses).toHaveProperty(
+    "503",
+  );
+  const registerOperation = document.paths["/api/users"].post;
+  expect(registerOperation.tags).toEqual(["Users"]);
+  expect(
+    registerOperation.requestBody.content["application/json"].schema.examples,
+  ).toHaveLength(1);
+  expect(registerOperation.responses).toHaveProperty("201");
+  expect(registerOperation.responses).toHaveProperty("409");
+  expect(registerOperation.security).toBeUndefined();
+  const loginOperation = document.paths["/api/users/login"].post;
+  expect(loginOperation.responses).toHaveProperty("401");
+  expect(loginOperation.security).toBeUndefined();
+  const currentOperation = document.paths["/api/users/current"].post;
+  expect(currentOperation.security).toEqual([{ BearerAuth: [] }]);
+  expect(
+    currentOperation.responses["200"].content["application/json"].schema
+      .properties.data.properties.created_at,
+  ).toMatchObject({ type: "string", format: "date-time" });
+  expect(document.paths["/api/users/logout"].post.security).toEqual([
+    { BearerAuth: [] },
+  ]);
+  expect(document.components.securitySchemes.BearerAuth).toEqual(
+    expect.objectContaining({ type: "http", scheme: "bearer" }),
+  );
+});
+
 test("POST /api/users returns the success response", async () => {
   let receivedEmail = "";
   const route = new Elysia().use(
